@@ -7,12 +7,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PriceHistory extends Model
 {
-    protected $fillable = ['station_id', 'fuel_type', 'is_self', 'price', 'recorded_at'];
+    // Forza il nome della tabella al singolare
+    protected $table = 'price_history';
+
+    // Aggiornato con reference_date al posto di recorded_at
+    protected $fillable = ['station_id', 'fuel_type', 'is_self', 'price', 'reference_date'];
 
     protected $casts = [
         'is_self' => 'boolean',
         'price' => 'float',
-        'recorded_at' => 'date',
+        'reference_date' => 'date', 
     ];
 
     public function station(): BelongsTo
