@@ -47,6 +47,10 @@
 
 @php
     $activeProv = strtoupper(request('province', session('province', 'RO')));
+    $lastSyncRaw = \App\Models\Price::max('updated_at');
+    $lastSyncLabel = $lastSyncRaw ? \Carbon\Carbon::parse($lastSyncRaw)->setTimezone('Europe/Rome')->format('d/m H:i') : null;
+    $lastSyncRaw = \App\Models\Price::max('updated_at');
+    $lastSyncLabel = $lastSyncRaw ? \Carbon\Carbon::parse($lastSyncRaw)->setTimezone('Europe/Rome')->format('d/m H:i') : null;
     $venetoProvs = [
         'RO' => 'Rovigo (RO)',
         'PD' => 'Padova (PD)',
@@ -60,9 +64,16 @@
 
 <header class="sticky top-0 z-50 bg-green-700 text-white shadow-md">
     <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
-        <a href="{{ route('stations.index') }}" class="flex items-center gap-2 font-bold text-lg tracking-tight text-white no-underline">
-            <span>⛽ Ro<span class="text-green-300">Benz</span></span>
-        </a>
+        <div class="flex items-center gap-2.5">
+            <a href="{{ route('stations.index') }}" class="flex items-center gap-2 font-bold text-lg tracking-tight text-white no-underline">
+                <span>⛽ Ro<span class="text-green-300">Benz</span></span>
+            </a>
+            @if($lastSyncLabel)
+                <span title="Ultimo aggiornamento dati MIMIT" style="font-size:11px;font-weight:600;background:rgba(255,255,255,0.14);color:#dcfce7;padding:2px 8px;border-radius:9999px;border:1px solid rgba(255,255,255,0.2);">
+                    🔄 {{ $lastSyncLabel }}
+                </span>
+            @endif
+        </div>
 
         <!-- Desktop: Selettore Provincia + Mappa a destra -->
         <nav class="rb-desktop-nav">

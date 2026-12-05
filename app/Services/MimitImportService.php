@@ -4,34 +4,19 @@ namespace App\Services;
 
 use App\Models\Price;
 use App\Models\Station;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
-/**
- * Scarica e importa i CSV open data MIMIT.
- *
- * Due file giornalieri:
- *   - anagrafica_impianti_attivi.csv  → dati impianto (stazione)
- *   - prezzo_alle_8.csv               → prezzi del giorno
- *
- * Delimitatore: pipe "|"
- * Encoding: UTF-8
- */
 class MimitImportService
 {
-    // URL pubblici MIMIT (aggiornati quotidianamente)
     const URL_ANAGRAFICA = 'https://www.mimit.gov.it/images/exportCSV/anagrafica_impianti_attivi.csv';
     const URL_PREZZI     = 'https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv';
-
-    // Filtra solo queste province (estendi per il Veneto completo)
     const TARGET_PROVINCES = ['RO', 'VE', 'PD', 'VR', 'VI', 'TV', 'BL'];
 
     private int $stationsImported = 0;
     private int $pricesImported   = 0;
-
-    // ─── Entry point ──────────────────────────────────────────────
 
     public function run(array $provinces = ['RO']): array
     {
@@ -43,6 +28,12 @@ class MimitImportService
         $stationIds = $this->importStations($anagrafica, $provinces);
         $this->importPrices($prezzi, $stationIds);
 
+        // Rimuove prezzi vecchi/orfani delle province appena sincronizzate
+        $this->pruneStalePrices(array_values($stationIds));
+
+        // Salva il timestamp reale dell'ultimo aggiornamento
+        Cache::forever('mimit_last_sync_at', now()->setTimezone('Europe/Rome')->format('d/m/Y H:i'));
+
         Log::info('[MimitImport] Completato', [
             'stazioni' => $this->stationsImported,
             'prezzi'   => $this->pricesImported,
@@ -53,8 +44,6 @@ class MimitImportService
             'prices'   => $this->pricesImported,
         ];
     }
-
-    // ─── Download ─────────────────────────────────────────────────
 
     private function downloadCsv(string $url, string $localName): string
     {
@@ -71,16 +60,11 @@ class MimitImportService
         return $path;
     }
 
-    // ─── Import anagrafica ────────────────────────────────────────
-
-    /**
-     * Struttura CSV anagrafica (pipe-separated):
-     * idImpianto|Gestore|Bandiera|Tipo Impianto|Nome Impianto|Indirizzo|Comune|Provincia|Latitudine|Longitudine
-     */
     private function importStations(string $filePath, array $provinces): array
     {
         $handle = fopen($filePath, 'r');
-        fgetcsv($handle, 0, '|'); // salta header
+        fgetcsv($handle, 0, '|'); // riga estrazione
+        fgetcsv($handle, 0, '|'); // header colonne
 
         $stationIds = [];
 
@@ -93,13 +77,22 @@ class MimitImportService
                 $province = strtoupper(trim($province));
                 if (!in_array($province, $provinces)) continue;
 
+                $cleanName    = trim($name);
+                $cleanFlag    = trim($flag);
+                $cleanManager = trim($manager);
+                $cleanMun     = ucwords(strtolower(trim($municipality)));
+
+                // Fallback se Nome Impianto è vuoto nel CSV MIMIT
+                $displayName = $cleanName
+                    ?: ($cleanFlag && strtolower($cleanFlag) !== 'pompe bianche' ? "{$cleanFlag} - {$cleanMun}" : ($cleanManager ?: null));
+
                 $station = Station::updateOrCreate(
                     ['mimit_id' => (int) $mimitId],
                     [
-                        'manager'      => trim($manager),
-                        'flag'         => trim($flag) ?: null,
+                        'manager'      => $cleanManager,
+                        'flag'         => $cleanFlag ?: null,
                         'type'         => trim($type),
-                        'name'         => trim($name) ?: null,
+                        'name'         => $displayName,
                         'address'      => trim($address),
                         'municipality' => strtoupper(trim($municipality)),
                         'province'     => $province,
@@ -118,19 +111,11 @@ class MimitImportService
         return $stationIds;
     }
 
-    // ─── Import prezzi ────────────────────────────────────────────
-
-    /**
-     * Struttura CSV prezzi (pipe-separated):
-     * idImpianto|descCarburante|prezzo|isSelf|dtComu
-     *
-     * Strategia: upsert sull'unique key (station_id, fuel_type, is_self)
-     * così il record viene aggiornato se il gestore ha mandato un nuovo prezzo.
-     */
     private function importPrices(string $filePath, array $stationIds): void
     {
         $handle = fopen($filePath, 'r');
-        fgetcsv($handle, 0, '|'); // salta header
+        fgetcsv($handle, 0, '|'); // riga estrazione
+        fgetcsv($handle, 0, '|'); // header colonne
 
         $today  = now()->toDateString();
         $buffer = [];
@@ -140,22 +125,19 @@ class MimitImportService
 
             [$mimitId, $fuelType, $price, $isSelf, $dtComu] = $row;
 
-            // Salta impianti fuori dalle province target
             if (!isset($stationIds[$mimitId])) continue;
 
-            $stationId = $stationIds[$mimitId];
-            $fuelType  = trim($fuelType);
+            $numericPrice = (float) str_replace(',', '.', $price);
+            if ($numericPrice <= 0.5 || $numericPrice >= 5.0) continue; // scarta prezzi anomali/errati
 
-            // Normalizza tipo carburante
-            $fuelType = $this->normalizeFuelType($fuelType);
-
-            // Parsea data comunicazione (GG/MM/AAAA HH:MM:SS)
+            $stationId  = $stationIds[$mimitId];
+            $fuelType   = $this->normalizeFuelType(trim($fuelType));
             $reportedAt = $this->parseDate($dtComu);
 
             $buffer[] = [
                 'station_id'     => $stationId,
                 'fuel_type'      => $fuelType,
-                'price'          => (float) str_replace(',', '.', $price),
+                'price'          => $numericPrice,
                 'is_self'        => (int) $isSelf === 1,
                 'reported_at'    => $reportedAt,
                 'reference_date' => $today,
@@ -163,7 +145,6 @@ class MimitImportService
                 'updated_at'     => now(),
             ];
 
-            // Flush ogni 500 righe
             if (count($buffer) >= 500) {
                 $this->upsertPrices($buffer);
                 $buffer = [];
@@ -181,18 +162,27 @@ class MimitImportService
     {
         Price::upsert(
             $rows,
-            ['station_id', 'fuel_type', 'is_self'],   // unique key
+            ['station_id', 'fuel_type', 'is_self'],
             ['price', 'reported_at', 'reference_date', 'updated_at']
         );
         $this->pricesImported += count($rows);
     }
 
-    // ─── Helpers ──────────────────────────────────────────────────
+    private function pruneStalePrices(array $dbStationIds): void
+    {
+        if (empty($dbStationIds)) return;
 
-    /**
-     * Normalizza nomi carburanti MIMIT in etichette consistenti.
-     * Il CSV può avere varianti come "Benzina_Super" o "Gasolio BS".
-     */
+        // Elimina prezzi non aggiornati nell'import odierno o più vecchi di 7 giorni
+        foreach (array_chunk($dbStationIds, 500) as $chunk) {
+            Price::whereIn('station_id', $chunk)
+                ->where(function ($q) {
+                    $q->where('reference_date', '<', now()->toDateString())
+                      ->orWhere('reported_at', '<', now()->subDays(7));
+                })
+                ->delete();
+        }
+    }
+
     private function normalizeFuelType(string $raw): string
     {
         $raw = strtolower(trim($raw));
@@ -207,9 +197,6 @@ class MimitImportService
         };
     }
 
-    /**
-     * Converte "GG/MM/AAAA HH:MM:SS" in Carbon-compatibile.
-     */
     private function parseDate(string $raw): string
     {
         try {
