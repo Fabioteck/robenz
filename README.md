@@ -8,7 +8,7 @@ I dati vengono scaricati e aggiornati automaticamente due volte al giorno dagli 
 
 ## 🚀 Funzionalità Principali
 
-- **Copertura Regionale Veneto (7 Province):** Selettore rapido nell'header (desktop e mobile) per passare istantaneamente tra **Rovigo (RO)**, **Padova (PD)**, **Venezia (VE)**, **Verona (VR)**, **Vicenza (VI)**, **Treviso (TV)** e **Belluno (BL)** con persistenza in sessione.
+- **Copertura Regionale Veneto (7 Province):** Selettore rapido nell'header e nella barra filtri per passare istantaneamente tra **Rovigo (RO)**, **Padova (PD)**, **Venezia (VE)**, **Verona (VR)**, **Vicenza (VI)**, **Treviso (TV)** e **Belluno (BL)** con persistenza in sessione.
 - **Lista Distributori & Filtri Rapidi:**
   - Apertura predefinita su **📍 Tutti i comuni** della provincia selezionata, con filtro opzionale per singolo comune.
   - Selezione immediata per tipologia di carburante (**Benzina, Gasolio, GPL, Metano**) e modalità di erogazione (**Self / Servito**).
@@ -34,8 +34,8 @@ I dati vengono scaricati e aggiornati automaticamente due volte al giorno dagli 
 | **Backend** | PHP 8.4, Laravel Framework |
 | **Frontend** | Blade Templates, Tailwind CSS v4 (Vite), Vanilla JS |
 | **Mappe & Grafici** | Leaflet.js 1.9.4 (OpenStreetMap), Chart.js 4.4 |
-| **Database** | SQLite (con tabelle `stations`, `prices`, `price_history`, `daily_stats`) |
-| **Caching** | Laravel File/DB Cache (15–30 min su query UI, GeoJSON e statistiche) |
+| **Database** | SQLite (`stations`, `prices`, `price_history`, `daily_stats`) |
+| **Caching** | Laravel Cache System (15–30 min su query UI, GeoJSON e statistiche) |
 | **Fonte Dati** | MIMIT Open Data CSV (`anagrafica_impianti_attivi.csv` & `prezzo_alle_8.csv`) |
 | **Web Server** | Apache2 su Ubuntu Server + SSL Let's Encrypt (Certbot) |
 
@@ -43,7 +43,6 @@ I dati vengono scaricati e aggiornati automaticamente due volte al giorno dagli 
 
 ## ⚙️ Comandi Artisan & Automazione
 
-### Sincronizzazione Manuale Dati MIMIT
 ```bash
 # Sincronizza tutte le 7 province del Veneto
 php artisan fuel:sync --province=RO,VE,PD,VR,VI,TV,BL --force
@@ -52,35 +51,9 @@ php artisan fuel:sync --province=RO,VE,PD,VR,VI,TV,BL --force
 php artisan stats:compute --province=RO,VE,PD,VR,VI,TV,BL --days=31
 ```
 
-### Scheduler Automatico (`routes/console.php` + `crontab`)
-Nel `crontab` di sistema è configurato lo scheduler di Laravel:
+Nel `crontab` di sistema è attivo lo scheduler Laravel:
 ```cron
 * * * * * cd /var/www/html/robenz && /usr/bin/php artisan schedule:run >> /dev/null 2>&1
-```
-Lo scheduler esegue automaticamente:
-- **08:30 & 13:30 UTC**: `fuel:sync` su tutte le province del Veneto
-- **08:35 & 13:35 UTC**: `stats:compute` per aggiornare medie e serie storiche
-
----
-
-## 📦 Setup Locale / Deploy
-
-```bash
-# 1. Clona il repository e installa le dipendenze
-git clone https://github.com
-cd robenz
-composer install
-npm install && npm run build
-
-# 2. Configura ambiente e database SQLite
-cp .env.example .env
-php artisan key:generate
-touch database/database.sqlite
-php artisan migrate
-
-# 3. Popola i dati iniziali e le statistiche
-php artisan fuel:sync --province=RO,VE,PD,VR,VI,TV,BL --force
-php artisan stats:compute --province=RO,VE,PD,VR,VI,TV,BL --days=31
 ```
 
 ---
