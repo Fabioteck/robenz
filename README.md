@@ -1,144 +1,91 @@
-# ⛽ RoBenz v1.0 - Monitoraggio Prezzi Carburanti (Rovigo & Provincia)
+# ⛽ RoBenz – Monitoraggio Prezzi Carburanti Veneto
 
-RoBenz è una Web Application basata su **Laravel 13**, **PHP 8.4** e **Tailwind CSS v4** (compilato staticamente tramite **Vite**). Il portale è ottimizzato per la produzione e monitora in tempo reale i prezzi praticati dai distributori di carburante in tutta la provincia di Rovigo.
-Dati aggiornati quotidianamente dagli Open Data MIMIT.
+**RoBenz** è una Web Application indipendente e open source sviluppata in **Laravel**, **PHP 8.4** e **Tailwind CSS v4**, progettata per confrontare in tempo reale i prezzi dei carburanti praticati dai distributori di **tutte le 7 province del Veneto** (*Rovigo, Padova, Venezia, Verona, Vicenza, Treviso, Belluno*).
 
-## 🚀 Funzionalità Implementate (v1.0 Stabile)
+I dati vengono scaricati e aggiornati automaticamente due volte al giorno dagli **Open Data ufficiali del MIMIT** (Ministero delle Imprese e del Made in Italy).
 
-- **Filtri di Ricerca Avanzati (Index):** Sistema di filtraggio asincrono e dinamico basato su **Alpine.js**. Permette di segmentare i distributori per tipo di carburante (*Benzina, Gasolio, GPL, Metano*), per Comune della provincia di Rovigo e per tipo di erogazione (*Self / Servito*).
-- **Algoritmo di Convenienza:** La lista ordina automaticamente i distributori dal più economico al più caro. Il distributore in prima posizione riceve l'evidenziazione estetica e il badge speciale `🏆 Più economico`.
-- **Scheda di Dettaglio Geolocalizzata (Show):** Ogni distributore ha una pagina dedicata che mostra i listini prezzi completi per ogni tipo di erogazione e include un modulo cartografico **Leaflet.js** locale (senza dipendenze da chiavi API esterne), centrato e zoomato in close-up sulla posizione esatta della stazione.
-- **Semaforo di Freschezza Dati:** Un indicatore visivo dinamico a tre colori (*Verde, Giallo, Rosso*) mostra lo stato di aggiornamento dei prezzi (ultime 24h, ieri, o più di 2 giorni).
+---
 
-## 🛠️ Architettura Tecnica & Ottimizzazioni di Produzione
+## 🚀 Funzionalità Principali
 
-- **Ottimizzazione Livello Dati:** Architettura basata su database **SQLite** protetta da un doppio strato di **Cache (Laravel Cache System)** con scadenze differenziate (30 minuti per le stazioni filtrate, 24 ore per l'elenco comuni) per minimizzare le interrogazioni al disco. I dati Eloquent sono normalizzati in array nativi in cache per prevenire errori di serializzazione degli oggetti.
-- **Front-End Performance:** Migrazione completa dal vecchio Play CDN al compilatore statico **Vite + Tailwind CSS v4**. La palette del brand è mappata nativamente nel tema CSS.
-- **Server Web & Sicurezza:** Servito tramite **Apache** su ambiente Ubuntu, configurato con puntamento rigido sulla sotto-cartella `/public` e modulo `mod_rewrite` attivo. Sicurezza crittografica HTTPS gestita tramite certificato SSL **Let's Encrypt (Certbot)** con rinnovo automatico.
-- **Permessi del File System:** Struttura dei permessi allineata (`775` su `storage` e `bootstrap/cache`) per garantire la corretta compilazione delle viste Blade sotto l'utente `www-data`.
+- **Copertura Regionale Veneto (7 Province):** Selettore rapido nell'header (desktop e mobile) per passare istantaneamente tra **Rovigo (RO)**, **Padova (PD)**, **Venezia (VE)**, **Verona (VR)**, **Vicenza (VI)**, **Treviso (TV)** e **Belluno (BL)** con persistenza in sessione.
+- **Lista Distributori & Filtri Rapidi:**
+  - Apertura predefinita su **📍 Tutti i comuni** della provincia selezionata, con filtro opzionale per singolo comune.
+  - Selezione immediata per tipologia di carburante (**Benzina, Gasolio, GPL, Metano**) e modalità di erogazione (**Self / Servito**).
+  - Ordinamento automatico dal prezzo più basso al più alto con badge **`🏆 Più economico`** sul primo distributore.
+- **Mappa Interattiva Generale (`/mappa`):**
+  - Visualizzazione geolocalizzata tramite **Leaflet.js + OpenStreetMap** con centratura automatica sulla provincia scelta.
+  - Marker colorati dinamicamente in base alla fascia di prezzo (*Verde = economico, Ambra = medio, Rosso = caro*) e popup con dettaglio prezzo e link diretto alla scheda impianto.
+- **Scheda Dettaglio Distributore (`/distributore/{id}`):**
+  - Listino completo per tutti i carburanti e modalità erogate dall'impianto, mappa in close-up e link diretto per la navigazione su **Google Maps**.
+- **Dashboard Statistiche & Trend (`/statistiche`):**
+  - Analisi aggregata provinciale con prezzi **Minimo, Medio, Mediano e Massimo**, spread min-max, numero impianti monitorati e serie storiche sugli ultimi 30 giorni.
+- **Semaforo di Freschezza Dati:**
+  - Indicatore visivo a 3 stati (*Verde < 24h, Giallo 24–48h, Rosso > 48h*) basato sulla data di comunicazione al MIMIT.
+- **Interfaccia Mobile-First:**
+  - Header responsive con menu **Hamburger** su smartphone e navigazione rapida tra *Home*, *Mappa* e *Statistiche*.
 
-## 💻 Comandi Utili per la Manutenzione
+---
 
-In caso di aggiornamenti del codice o dei fogli di stile in produzione, eseguire:
+## 🛠️ Stack Tecnico & Architettura
 
+| Componente | Tecnologia |
+| :--- | :--- |
+| **Backend** | PHP 8.4, Laravel Framework |
+| **Frontend** | Blade Templates, Tailwind CSS v4 (Vite), Vanilla JS |
+| **Mappe & Grafici** | Leaflet.js 1.9.4 (OpenStreetMap), Chart.js 4.4 |
+| **Database** | SQLite (con tabelle `stations`, `prices`, `price_history`, `daily_stats`) |
+| **Caching** | Laravel File/DB Cache (15–30 min su query UI, GeoJSON e statistiche) |
+| **Fonte Dati** | MIMIT Open Data CSV (`anagrafica_impianti_attivi.csv` & `prezzo_alle_8.csv`) |
+| **Web Server** | Apache2 su Ubuntu Server + SSL Let's Encrypt (Certbot) |
+
+---
+
+## ⚙️ Comandi Artisan & Automazione
+
+### Sincronizzazione Manuale Dati MIMIT
 ```bash
-# Compilazione statica degli asset (Tailwind / Vite)
-npm run build
+# Sincronizza tutte le 7 province del Veneto
+php artisan fuel:sync --province=RO,VE,PD,VR,VI,TV,BL --force
 
-# Svuotamento e rigenerazione delle cache di Laravel
-php artisan view:clear
-php artisan config:cache
-php artisan route:cache
+# Calcola gli aggregati statistici giornalieri
+php artisan stats:compute --province=RO,VE,PD,VR,VI,TV,BL --days=31
 ```
 
+### Scheduler Automatico (`routes/console.php` + `crontab`)
+Nel `crontab` di sistema è configurato lo scheduler di Laravel:
+```cron
+* * * * * cd /var/www/html/robenz && /usr/bin/php artisan schedule:run >> /dev/null 2>&1
+```
+Lo scheduler esegue automaticamente:
+- **08:30 & 13:30 UTC**: `fuel:sync` su tutte le province del Veneto
+- **08:35 & 13:35 UTC**: `stats:compute` per aggiornare medie e serie storiche
 
 ---
 
-## Stack tecnico
-
-| Layer      | Tecnologia                        |
-|------------|-----------------------------------|
-| Backend    | PHP 8.2+, Laravel 11              |
-| Frontend   | Blade, Tailwind CSS (CDN)         |
-| Database   | SQLite (default), migrazione MySQL facile |
-| Dati       | MIMIT Open Data CSV (pipe-separated) |
-| Deploy     | Qualsiasi server PHP / Laravel Forge / Shared hosting |
-
----
-
-## Setup rapido
+## 📦 Setup Locale / Deploy
 
 ```bash
-# 1. Crea progetto Laravel
-composer create-project laravel/laravel rovigocarburanti
-cd rovigocarburanti
+# 1. Clona il repository e installa le dipendenze
+git clone https://github.com
+cd robenz
+composer install
+npm install && npm run build
 
-# 2. Copia i file di questo repo nelle cartelle corrispondenti
-
-# 3. Configura .env
+# 2. Configura ambiente e database SQLite
 cp .env.example .env
 php artisan key:generate
-
-# SQLite (default, zero configurazione)
 touch database/database.sqlite
-# Nel .env: DB_CONNECTION=sqlite
-
-# 4. Migra il database
 php artisan migrate
 
-# 5. Primo import dati (filtra provincia RO)
-php artisan fuel:sync --province=RO
-
-# 6. Avvia il server
-php artisan serve
+# 3. Popola i dati iniziali e le statistiche
+php artisan fuel:sync --province=RO,VE,PD,VR,VI,TV,BL --force
+php artisan stats:compute --province=RO,VE,PD,VR,VI,TV,BL --days=31
 ```
 
 ---
 
-## Comandi Artisan
+## 📄 Licenza & Crediti
 
-```bash
-# Sync provincia Rovigo
-php artisan fuel:sync --province=RO
-
-# Sync più province (Veneto completo)
-php artisan fuel:sync --province=RO,VE,PD,VR,VI,TV,BL
-
-# Forza re-sync anche se già eseguito oggi
-php artisan fuel:sync --province=RO --force
-```
-
----
-
-## Cron automatico (crontab server)
-
-Aggiungi questa riga al crontab del server:
-
-```cron
-* * * * * cd /path/to/rovigocarburanti && php artisan schedule:run >> /dev/null 2>&1
-```
-
-Il sync avviene automaticamente ogni giorno alle **09:15**.
-
----
-
-## Struttura CSV MIMIT
-
-### anagrafica_impianti_attivi.csv
-```
-idImpianto|Gestore|Bandiera|Tipo Impianto|Nome Impianto|Indirizzo|Comune|Provincia|Latitudine|Longitudine
-```
-
-### prezzo_alle_8.csv
-```
-idImpianto|descCarburante|prezzo|isSelf|dtComu
-```
-
-Delimitatore: `|` (pipe)
-Encoding: UTF-8
-
----
-
-## Roadmap
-
-### ✅ MVP - Version 1 (questo repo)
-- [x] Import CSV MIMIT con filtro provincia
-- [x] Modelli Station + Price + Mappa
-- [x] Lista distributori ordinata per prezzo 
-- [x] Filtro per comune e tipo carburante
-- [x] Toggle Self / Servito
-- [x] Semaforo freschezza dati
-- [x] Badge "più economico"
-- [x] Pagina dettaglio con link Google Maps
-- [x] Sync automatico (Scheduler Laravel)
-- [x] Cache query 30 minuti
-
----
-
-## Note sui dati
-
-I prezzi vengono aggiornati ogni mattina dal MIMIT con i dati comunicati dai gestori entro le 8:00
-del giorno precedente. Non tutti i gestori aggiornano con regolarità: il **semaforo** indica
-la freschezza dell'ultimo dato ricevuto.
-
-Licenza dati: **IODL 2.0** (Italian Open Data License)
+- **Dati Carburanti:** [Osservaprezzi Carburanti – MIMIT](https://mimit.gov.it) rilasciati sotto licenza **IODL 2.0** (*Italian Open Data License*).
+- **Sviluppo:** Progetto indipendente realizzato da [Fabio Frigeri](https://fabioteck.it).

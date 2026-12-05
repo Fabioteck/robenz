@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Statistiche Prezzi – ' . $province)
+@section('title', 'Statistiche – RoBenz')
 
 @push('head')
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
@@ -9,317 +9,278 @@
 
 @section('content')
 
-{{-- ── HEADER ────────────────────────────────────────── --}}
+{{-- HEADER --}}
 <div class="mb-5">
     <h1 class="text-xl font-bold text-slate-800 mb-1">
         📊 Statistiche <span class="text-brand-600">{{ $province }}</span>
     </h1>
-    @if($latestDate)
-        <p class="text-xs text-slate-400">Dati aggiornati al {{ \Carbon\Carbon::parse($latestDate)->format('d/m/Y') }}</p>
-    @endif
+    <p class="text-xs text-slate-400">
+        Prezzi self service · ultimi {{ $days }} giorni · dati MIMIT
+    </p>
 </div>
 
-{{-- ── RIEPILOGO CARBURANTI (card 2x2) ──────────────── --}}
-@if(!empty($summary))
-<div class="grid grid-cols-2 gap-2 mb-5">
+{{-- STATO DATI --}}
+@if(empty($summary))
+    <div class="bg-white rounded-2xl border border-slate-100 p-10 text-center text-slate-400">
+        <div class="text-5xl mb-4">📊</div>
+        <p class="font-semibold text-slate-600 text-base mb-2">Nessun dato statistico disponibile</p>
+        <p class="text-sm mb-5">Esegui questi comandi sul server per generare le statistiche:</p>
+        <div class="bg-slate-50 rounded-xl px-5 py-4 text-left inline-block space-y-1.5">
+            <code class="text-xs text-brand-700 block font-mono">php artisan db:seed --class=MonthlyHistorySeeder</code>
+            <code class="text-xs text-brand-700 block font-mono">php artisan stats:compute --days=31</code>
+        </div>
+        <p class="text-xs text-slate-400 mt-4">
+            Oppure aspetta domani: il sistema calcola le statistiche automaticamente alle 10:00.
+        </p>
+    </div>
+
+@else
+
     @php
         $fuelMeta = [
-            'Benzina' => ['icon' => '🟢', 'color' => 'text-brand-600'],
-            'Gasolio' => ['icon' => '🔵', 'color' => 'text-blue-600'],
-            'GPL'     => ['icon' => '🟣', 'color' => 'text-purple-600'],
-            'Metano'  => ['icon' => '🟠', 'color' => 'text-orange-600'],
+            'Benzina' => [
+                'icon'    => '🟢',
+                'avgCss'  => 'text-brand-700',
+                'bgCss'   => 'bg-brand-50',
+                'border'  => 'border-brand-200',
+                'barCss'  => 'bg-brand-500',
+                'sparkHex'=> '#16a34a',
+            ],
+            'Gasolio' => [
+                'icon'    => '🔵',
+                'avgCss'  => 'text-blue-700',
+                'bgCss'   => 'bg-blue-50',
+                'border'  => 'border-blue-200',
+                'barCss'  => 'bg-blue-500',
+                'sparkHex'=> '#3b82f6',
+            ],
+            'GPL' => [
+                'icon'    => '🟣',
+                'avgCss'  => 'text-purple-700',
+                'bgCss'   => 'bg-purple-50',
+                'border'  => 'border-purple-200',
+                'barCss'  => 'bg-purple-500',
+                'sparkHex'=> '#a855f7',
+            ],
+            'Metano' => [
+                'icon'    => '🟠',
+                'avgCss'  => 'text-orange-700',
+                'bgCss'   => 'bg-orange-50',
+                'border'  => 'border-orange-200',
+                'barCss'  => 'bg-orange-500',
+                'sparkHex'=> '#f97316',
+            ],
         ];
+        $sparkIdx = 0;
     @endphp
 
-    @foreach($summary as $fuel => $s)
-        @php $meta = $fuelMeta[$fuel] ?? ['icon'=>'⚪','color'=>'text-slate-600']; @endphp
-        <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
-            <div class="flex items-center gap-2 mb-2">
-                <span class="text-lg leading-none">{{ $meta['icon'] }}</span>
-                <span class="text-sm font-semibold text-slate-700">{{ $fuel }}</span>
-            </div>
-            <div class="text-2xl font-bold {{ $meta['color'] }} tabular-nums mb-1">
-                {{ number_format($s['avg'], 3, ',', '.') }}
-                <span class="text-xs font-normal text-slate-400 ml-0.5">€/L avg</span>
-            </div>
-            <div class="flex justify-between text-xs text-slate-400">
-                <span>min <strong class="text-slate-600">{{ number_format($s['min'],3,',','.') }}</strong></span>
-                <span>max <strong class="text-slate-600">{{ number_format($s['max'],3,',','.') }}</strong></span>
-            </div>
-            @if($s['delta_avg'] !== null)
-                <div class="mt-1.5 text-xs font-semibold
-                            {{ $s['delta_avg'] > 0 ? 'text-red-500' : ($s['delta_avg'] < 0 ? 'text-brand-600' : 'text-slate-400') }}">
-                    {{ $s['delta_avg'] > 0 ? '▲' : ($s['delta_avg'] < 0 ? '▼' : '–') }}
-                    {{ abs($s['delta_avg']) > 0 ? number_format(abs($s['delta_avg'])*100,1,',','.') . ' c€' : 'invariato' }}
-                    vs ieri
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+        @foreach($fuelMeta as $fuel => $m)
+            @php
+                $s = $summary[$fuel] ?? null;
+                $currentSparkIdx = $sparkIdx++;
+            @endphp
+
+            <div class="bg-white rounded-2xl border {{ $m['border'] }} shadow-sm overflow-hidden">
+
+                {{-- HEADER CARD --}}
+                <div class="{{ $m['bgCss'] }} border-b {{ $m['border'] }} px-4 pt-4 pb-3">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xl leading-none">{{ $m['icon'] }}</span>
+                            <span class="font-bold text-slate-800">{{ $fuel }}</span>
+                            @if($s && isset($s['source']) && $s['source'] === 'prices_live')
+                                <span class="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-md font-medium">
+                                    live
+                                </span>
+                            @endif
+                        </div>
+
+                        {{-- Delta vs ieri --}}
+                        @if($s && $s['delta_percent'] !== null)
+                            @php
+                                $dp   = $s['delta_percent'];
+                                $down = $dp <= 0;
+                            @endphp
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full
+                                         {{ $down ? 'bg-brand-100 text-brand-700' : 'bg-red-100 text-red-600' }}">
+                                {{ $dp > 0 ? '▲' : ($dp < 0 ? '▼' : '–') }}
+                                {{ abs($dp) > 0.001
+                                    ? number_format(abs($dp), 2, ',', '.') . '%'
+                                    : 'invariato' }}
+                                vs ieri
+                            </span>
+                        @endif
+                    </div>
+
+                    {{-- PREZZO MEDIO --}}
+                    @if($s)
+                        <div class="flex items-end gap-1">
+                            <span class="text-3xl font-black {{ $m['avgCss'] }} tabular-nums leading-none">
+                                {{ number_format($s['avg'], 3, ',', '.') }}
+                            </span>
+                            <span class="text-sm text-slate-400 mb-0.5 leading-none">€/L media</span>
+                        </div>
+                    @else
+                        <div class="text-2xl font-black text-slate-300 mt-1">N/D</div>
+                    @endif
                 </div>
-            @endif
-            <div class="mt-1 text-xs text-slate-400">
-                {{ $s['station_count'] }} impianti · spread
-                <strong class="text-slate-500">{{ number_format($s['spread'],3,',','.') }}</strong> €
+
+                @if($s)
+                <div class="px-4 py-3 space-y-3">
+
+                    {{-- MIN / MEDIANA / MAX --}}
+                    <div class="grid grid-cols-3 gap-1 text-center">
+                        <div class="bg-slate-50 rounded-xl py-2">
+                            <div class="text-xs text-slate-400 mb-0.5">Min</div>
+                            <div class="font-bold text-slate-700 tabular-nums text-sm leading-none">
+                                {{ number_format($s['min'], 3, ',', '.') }}
+                                <span class="text-xs font-normal text-slate-400">€</span>
+                            </div>
+                        </div>
+                        <div class="bg-slate-50 rounded-xl py-2">
+                            <div class="text-xs text-slate-400 mb-0.5">Med</div>
+                            <div class="font-bold text-slate-700 tabular-nums text-sm leading-none">
+                                {{ number_format($s['med'], 3, ',', '.') }}
+                                <span class="text-xs font-normal text-slate-400">€</span>
+                            </div>
+                        </div>
+                        <div class="bg-slate-50 rounded-xl py-2">
+                            <div class="text-xs text-slate-400 mb-0.5">Max</div>
+                            <div class="font-bold text-slate-700 tabular-nums text-sm leading-none">
+                                {{ number_format($s['max'], 3, ',', '.') }}
+                                <span class="text-xs font-normal text-slate-400">€</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- BARRA SPREAD --}}
+                    <div>
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>Spread min → max</span>
+                            <span class="font-semibold text-slate-600 tabular-nums">
+                                {{ number_format($s['spread'], 3, ',', '.') }} €
+                            </span>
+                        </div>
+                        <div class="relative h-2 bg-slate-100 rounded-full overflow-hidden">
+                            @php
+                                $range  = max($s['max'] - $s['min'], 0.001);
+                                $avgPct = min(100, max(0, round((($s['avg'] - $s['min']) / $range) * 100)));
+                            @endphp
+                            {{-- sfondo colorato --}}
+                            <div class="absolute inset-0 {{ $m['barCss'] }} opacity-20 rounded-full"></div>
+                            {{-- barra fino alla media --}}
+                            <div class="absolute inset-y-0 left-0 {{ $m['barCss'] }} opacity-70 rounded-full transition-all"
+                                 style="width: {{ $avgPct }}%"></div>
+                            {{-- indicatore media --}}
+                            <div class="absolute inset-y-0 w-0.5 bg-white shadow"
+                                 style="left: {{ $avgPct }}%"></div>
+                        </div>
+                        <div class="flex justify-between text-xs text-slate-400 mt-0.5 tabular-nums">
+                            <span>{{ number_format($s['min'], 3, ',', '.') }}</span>
+                            <span class="text-slate-500 font-medium">▲ avg</span>
+                            <span>{{ number_format($s['max'], 3, ',', '.') }}</span>
+                        </div>
+                    </div>
+
+                    {{-- SPARKLINE TREND --}}
+                    @if(!empty($s['trend_history']) && count($s['trend_history']) > 2)
+                        <div>
+                            <div class="text-xs text-slate-400 mb-1.5">Trend {{ $days }}gg</div>
+                            <div style="height: 48px; position: relative;">
+                                <canvas id="spark-{{ $currentSparkIdx }}"
+                                        data-values="{{ json_encode(array_values($s['trend_history'])) }}"
+                                        data-color="{{ $m['sparkHex'] }}">
+                                </canvas>
+                            </div>
+                        </div>
+                    @else
+                        <div class="text-xs text-slate-400 text-center py-2 bg-slate-50 rounded-xl">
+                            Storico non disponibile · <a href="#" onclick="return false"
+                               class="text-brand-600 font-medium">Esegui stats:compute</a>
+                        </div>
+                    @endif
+
+                    {{-- FOOTER --}}
+                    <div class="flex justify-between text-xs text-slate-400 pt-1 border-t border-slate-50">
+                        <span>{{ $s['station_count'] }} impianti</span>
+                        <span>
+                            @if($s['date'])
+                                {{ \Carbon\Carbon::parse($s['date'])->format('d/m/Y') }}
+                            @else
+                                –
+                            @endif
+                        </span>
+                    </div>
+                </div>
+                @else
+                    <div class="px-4 py-8 text-center text-sm text-slate-400">
+                        Nessun dato per {{ $fuel }}
+                    </div>
+                @endif
+
             </div>
-        </div>
-    @endforeach
-</div>
-@endif
-
-{{-- ── CONTROLLI GRAFICO ─────────────────────────────── --}}
-<div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 mb-4">
-
-    <div class="flex items-center justify-between mb-4">
-        <h2 class="font-semibold text-slate-700 text-sm">Andamento provinciale</h2>
-        {{-- Selezione periodo --}}
-        <div class="flex gap-1" id="period-btns">
-            @foreach([7 => '7g', 30 => '30g', 90 => '90g'] as $d => $lbl)
-                <button onclick="updateStats('{{ $fuelType }}', {{ $d }}, {{ $isSelf ? 'true' : 'false' }})"
-                        data-days="{{ $d }}"
-                        class="period-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors
-                               {{ $days === $d ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200' }}">
-                    {{ $lbl }}
-                </button>
-            @endforeach
-        </div>
-    </div>
-
-    {{-- Selettore carburante (bottoni) --}}
-    <div class="flex gap-2 overflow-x-auto scrollbar-hide pb-1 mb-4">
-        @foreach(['Benzina'=>'🟢','Gasolio'=>'🔵','GPL'=>'🟣','Metano'=>'🟠'] as $f => $ico)
-            <button onclick="updateStats('{{ $f }}', currentDays, currentSelf)"
-                    data-fuel="{{ $f }}"
-                    class="fuel-btn flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl
-                           text-sm font-semibold border transition-all duration-150
-                           {{ $fuelType === $f
-                               ? 'bg-brand-700 text-white border-brand-700'
-                               : 'bg-white text-slate-600 border-slate-200 hover:border-brand-300 hover:text-brand-700' }}">
-                <span>{{ $ico }}</span>
-                <span class="hidden sm:inline">{{ $f }}</span>
-            </button>
         @endforeach
-        {{-- Toggle self/servito --}}
-        <div class="flex ml-auto bg-slate-100 rounded-xl overflow-hidden text-xs flex-shrink-0">
-            <button onclick="updateStats(currentFuel, currentDays, true)" id="btn-self"
-                    class="px-3 py-2 font-semibold transition-colors
-                           {{ $isSelf ? 'bg-brand-700 text-white' : 'text-slate-500' }}">
-                Self
-            </button>
-            <button onclick="updateStats(currentFuel, currentDays, false)" id="btn-served"
-                    class="px-3 py-2 font-semibold transition-colors
-                           {{ !$isSelf ? 'bg-brand-700 text-white' : 'text-slate-500' }}">
-                Servito
-            </button>
+
+    </div>
+
+    {{-- NOTA FONTE DATI --}}
+    @if(collect($summary)->contains('source', 'prices_live'))
+        <div class="mt-4 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-700">
+            <strong>Nota:</strong> alcune card mostrano dati live (prezzi attuali) perché lo storico non è ancora stato calcolato.
+            Per attivare i trend storici, esegui: <code class="font-mono">php artisan stats:compute --days=31</code>
         </div>
-    </div>
+    @endif
 
-    {{-- Grafico banda prezzi (min/avg/max) --}}
-    <div style="height:200px;position:relative;">
-        <canvas id="stats-chart"></canvas>
-        <div id="stats-loading"
-             class="absolute inset-0 flex items-center justify-center text-sm text-slate-400">
-            Caricamento…
-        </div>
-    </div>
-
-    {{-- Legenda --}}
-    <div class="flex gap-4 mt-3 text-xs text-slate-500">
-        <span class="flex items-center gap-1.5">
-            <span class="w-3 h-1.5 rounded-full bg-red-300 inline-block"></span> Massimo
-        </span>
-        <span class="flex items-center gap-1.5">
-            <span class="w-3 h-1.5 rounded-full bg-brand-500 inline-block"></span> Media
-        </span>
-        <span class="flex items-center gap-1.5">
-            <span class="w-3 h-1.5 rounded-full bg-blue-300 inline-block"></span> Minimo
-        </span>
-    </div>
-</div>
-
-{{-- ── TOP 10 PIÙ ECONOMICI (media mese) ───────────────── --}}
-<h2 class="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2.5 px-1">
-    Top 10 più economici (media {{ $days }}gg · {{ $fuelType }})
-</h2>
-
-@if(!empty($topCheapest))
-<div class="space-y-1.5 mb-5">
-    @foreach($topCheapest as $i => $item)
-        @php $s = $item['station']; @endphp
-        <a href="{{ route('stations.show', $s) }}"
-           class="flex items-center gap-3 bg-white rounded-2xl px-4 py-3 border border-slate-100
-                  hover:border-brand-200 hover:shadow-sm transition-all group">
-            <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0
-                        {{ $i === 0 ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-brand-50 group-hover:text-brand-600' }}">
-                {{ $i + 1 }}
-            </div>
-            <div class="flex-1 min-w-0">
-                <div class="text-sm font-semibold text-slate-800 truncate">{{ $s->managerLabel() }}</div>
-                <div class="text-xs text-slate-400 truncate">
-                    {{ $s->address }}, {{ ucwords(strtolower($s->municipality)) }}
-                    · {{ $item['days_count'] }}gg di dati
-                </div>
-            </div>
-            <div class="text-right flex-shrink-0">
-                <div class="text-base font-bold tabular-nums {{ $i === 0 ? 'text-brand-600' : 'text-slate-700' }}">
-                    {{ number_format($item['avg_price'], 3, ',', '.') }}
-                </div>
-                <div class="text-xs text-slate-400">€/L avg</div>
-            </div>
-            <svg class="w-4 h-4 text-slate-300 group-hover:text-brand-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-            </svg>
-        </a>
-    @endforeach
-</div>
-@else
-    <div class="bg-white rounded-2xl border border-slate-100 p-8 text-center text-slate-400 text-sm mb-5">
-        Nessun dato storico disponibile. Esegui prima il sync e il calcolo statistiche.
-        <br><code class="text-xs mt-2 block">php artisan stats:compute --days=30</code>
-    </div>
 @endif
 
 @endsection
 
 @push('scripts')
 <script>
-let currentFuel = '{{ $fuelType }}';
-let currentDays = {{ $days }};
-let currentSelf = {{ $isSelf ? 'true' : 'false' }};
-let statsChart  = null;
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('canvas[data-values]').forEach(function (canvas) {
+        var raw    = canvas.dataset.values;
+        var color  = canvas.dataset.color || '#16a34a';
+        var values;
 
-// Carica dati dal server e ridisegna grafico
-function updateStats(fuel, days, isSelf) {
-    currentFuel = fuel;
-    currentDays = days;
-    currentSelf = isSelf;
+        try { values = JSON.parse(raw); } catch(e) { return; }
+        if (!Array.isArray(values) || values.length < 3) return;
 
-    // UI: bottoni attivi
-    document.querySelectorAll('.fuel-btn').forEach(b => {
-        const on = b.dataset.fuel === fuel;
-        b.className = b.className
-            .replace(/bg-brand-700 text-white border-brand-700|bg-white text-slate-600 border-slate-200/g,'').trim();
-        b.className += on
-            ? ' bg-brand-700 text-white border-brand-700'
-            : ' bg-white text-slate-600 border-slate-200';
-    });
-    document.querySelectorAll('.period-btn').forEach(b => {
-        const on = parseInt(b.dataset.days) === days;
-        b.className = b.className
-            .replace(/bg-brand-700 text-white|bg-slate-100 text-slate-500/g,'').trim();
-        b.className += on ? ' bg-brand-700 text-white' : ' bg-slate-100 text-slate-500';
-    });
-    ['btn-self','btn-served'].forEach(id => {
-        const el  = document.getElementById(id);
-        const isS = id === 'btn-self';
-        el.className = el.className
-            .replace(/bg-brand-700 text-white|text-slate-500/g,'').trim();
-        el.className += isSelf === isS ? ' bg-brand-700 text-white' : ' text-slate-500';
-    });
+        var vMin = Math.min.apply(null, values);
+        var vMax = Math.max.apply(null, values);
+        var pad  = (vMax - vMin) * 0.08 || 0.005;
 
-    const loading = document.getElementById('stats-loading');
-    loading.textContent   = 'Caricamento…';
-    loading.style.display = 'flex';
-
-    fetch(`/api/stats/series?province={{ $province }}&fuel=${encodeURIComponent(fuel)}&mode=${isSelf?'self':'served'}&days=${days}`)
-        .then(r => r.json())
-        .then(data => {
-            loading.style.display = 'none';
-            drawChart(data);
-        })
-        .catch(() => {
-            loading.textContent   = 'Errore nel caricamento.';
-            loading.style.display = 'flex';
-        });
-}
-
-function drawChart(data) {
-    const canvas = document.getElementById('stats-chart');
-
-    if (statsChart) { statsChart.destroy(); statsChart = null; }
-
-    if (!data || data.length === 0) {
-        document.getElementById('stats-loading').textContent   = 'Nessun dato per questo periodo.';
-        document.getElementById('stats-loading').style.display = 'flex';
-        return;
-    }
-
-    const labels = data.map(d => d.date);
-    const avg    = data.map(d => d.avg);
-    const min    = data.map(d => d.min);
-    const max    = data.map(d => d.max);
-
-    statsChart = new Chart(canvas, {
-        type: 'line',
-        data: {
-            labels,
-            datasets: [
-                {
-                    label: 'Massimo',
-                    data:  max,
-                    borderColor: '#fca5a5',
-                    backgroundColor: '#fca5a510',
-                    borderWidth: 1.5,
-                    pointRadius: 0,
-                    tension: 0.3,
-                    fill: false,
-                },
-                {
-                    label: 'Media',
-                    data:  avg,
-                    borderColor: '#16a34a',
-                    backgroundColor: '#16a34a20',
-                    borderWidth: 2.5,
-                    pointRadius: 2,
-                    pointHoverRadius: 5,
-                    tension: 0.3,
-                    fill: { target: '+1', above: '#16a34a08' },
-                },
-                {
-                    label: 'Minimo',
-                    data:  min,
-                    borderColor: '#93c5fd',
-                    backgroundColor: '#93c5fd08',
-                    borderWidth: 1.5,
-                    pointRadius: 0,
-                    tension: 0.3,
-                    fill: false,
-                },
-            ]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        label: ctx => `${ctx.dataset.label}: € ${ctx.parsed.y.toFixed(3).replace('.', ',')}`,
-                    }
-                }
+        new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels:   values.map(function(_, i) { return i; }),
+                datasets: [{
+                    data:            values,
+                    borderColor:     color,
+                    backgroundColor: color + '22',
+                    borderWidth:     2,
+                    pointRadius:     0,
+                    tension:         0.4,
+                    fill:            true,
+                }]
             },
-            scales: {
-                x: {
-                    type: 'time',
-                    time: { unit: 'day', displayFormats: { day: 'dd/MM' } },
-                    grid: { display: false },
-                    ticks: { font: { size: 10 }, maxTicksLimit: 10, color: '#94a3b8' },
+            options: {
+                responsive:          true,
+                maintainAspectRatio: false,
+                animation:           false,
+                plugins: {
+                    legend:  { display: false },
+                    tooltip: { enabled: false },
                 },
-                y: {
-                    ticks: {
-                        font: { size: 10 }, color: '#94a3b8',
-                        callback: v => '€' + v.toFixed(3).replace('.', ','),
-                    },
-                    grid: { color: '#f1f5f9' },
+                scales: {
+                    x: { display: false },
+                    y: { display: false, min: vMin - pad, max: vMax + pad },
                 }
             }
-        }
+        });
     });
-}
-
-// Init al caricamento
-document.addEventListener('DOMContentLoaded', function() {
-    @if(!empty($timeSeries))
-        drawChart({{ json_encode($timeSeries) }});
-    @else
-        document.getElementById('stats-loading').textContent = 'Nessun dato. Esegui: php artisan stats:compute --days=30';
-    @endif
 });
 </script>
 @endpush

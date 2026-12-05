@@ -43,7 +43,7 @@ class SyncFuelPrices extends Command
             Cache::put($cacheKey, true, now()->addHours(23));
 
             // Invalida cache delle query UI
-            Cache::tags(['stations'])->flush();
+            Cache::flush();
 
             $this->info('✅ Sync completato.');
             return Command::SUCCESS;
