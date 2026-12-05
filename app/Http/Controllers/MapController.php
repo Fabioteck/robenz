@@ -124,7 +124,7 @@ class MapController extends Controller
 
             return [
                 'type'     => 'FeatureCollection',
-                'features' => $features->values(),
+                'features' => $features->values()->all(),
                 'meta'     => [
                     'count'     => $stations->count(),
                     'min_price' => $minPrice,

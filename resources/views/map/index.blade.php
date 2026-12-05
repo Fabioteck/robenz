@@ -146,7 +146,8 @@
                 return r.json();
             })
             .then(function (data) {
-                var features = data.features || [];
+                var rawFeatures = data.features || [];
+                var features = Array.isArray(rawFeatures) ? rawFeatures : Object.values(rawFeatures);
                 var meta     = data.meta     || {};
 
                 if (features.length === 0) {
