@@ -2,8 +2,8 @@ const CACHE_NAME = 'robenz-pwa-v1';
 const OFFLINE_ASSETS = [
   '/',
   '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png'
+  '/pwa/icon-192.png',
+  '/pwa/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
